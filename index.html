@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบอนุมัติการเบิกสินค้า</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kodchasan:wght@400;500;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <style>
+        body {
+            font-family: 'Kodchasan', sans-serif;
+            background-color: #f1f5f9;
+        }
+        .btn-primary {
+            background-color: #2563eb; color: white;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        .btn-primary:hover {
+            background-color: #1d4ed8; transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        }
+        .approved-row, .approved-card {
+            background-color: #dcfce7 !important; /* Green 100 */
+            border-left: 4px solid #22c55e; /* Green 500 */
+        }
+        .modal-backdrop { background-color: rgba(0, 0, 0, 0.5); z-index: 40; }
+        .modal-content { z-index: 50; }
+        #qr-reader { border: 2px solid #3b82f6; border-radius: 8px; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+
+    <div id="notificationModal" class="fixed inset-0 flex items-center justify-center hidden modal-backdrop">
+        <div class="bg-white rounded-lg p-8 shadow-xl max-w-sm w-full mx-4 modal-content text-center">
+            <h3 id="modalTitle" class="text-xl font-bold mb-4 text-gray-800">แจ้งเตือน</h3>
+            <p id="modalMessage" class="text-gray-600 mb-6"></p>
+            <div class="flex flex-col gap-2">
+                <a id="modalPdfLink" href="#" target="_blank" class="w-full font-bold py-3 px-4 rounded-lg focus:outline-none focus:shadow-outline bg-blue-500 text-white hover:bg-blue-600 hidden">เปิด PDF</a>
+                <button id="modalCloseButton" class="w-full btn-primary font-bold py-3 px-4 rounded-lg">ตกลง</button>
+            </div>
+        </div>
+    </div>
+    
+    <div id="scannerModal" class="fixed inset-0 flex items-center justify-center hidden modal-backdrop">
+        <div class="bg-white rounded-xl p-4 shadow-xl max-w-md w-full mx-4 modal-content">
+            <div id="qr-reader" style="width:100%"></div>
+            <button onclick="closeScanner()" class="w-full mt-4 bg-red-500 text-white font-bold py-2 px-4 rounded-lg">ปิดกล้อง</button>
+        </div>
+    </div>
+
+    <div id="loginSection" class="bg-white p-8 w-full max-w-md rounded-2xl shadow-2xl text-center mx-4">
+        <div class="w-20 h-20 mx-auto bg-blue-600 rounded-2xl flex items-center justify-center mb-6">
+            <svg class="w-10 h-10 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+        </div>
+        <h1 class="text-2xl font-bold text-gray-800 mb-1">ระบบอนุมัติการเบิก</h1>
+        <p class="text-gray-500 mb-8">กรุณากรอกรหัสผู้อนุมัติ</p>
+        <form id="loginForm" class="space-y-6">
+            <input type="text" id="employeeId" class="bg-slate-50 border border-gray-200 rounded-xl w-full py-3 px-4 text-center" placeholder="รหัสพนักงานของคุณ" required>
+            <button id="loginButton" type="submit" class="w-full btn-primary font-bold py-3 px-4 rounded-xl flex items-center justify-center text-lg">
+                <span id="loginButtonText">เข้าสู่ระบบ</span>
+                <svg id="loginSpinner" class="animate-spin h-5 w-5 text-white hidden ml-2" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>
+            </button>
+        </form>
+    </div>
+
+    <div id="appSection" class="hidden w-screen h-screen flex flex-col">
+        <header class="bg-blue-600 text-white shadow-lg z-10 flex-shrink-0 p-4 
+                       flex flex-col gap-4 
+                       md:flex-row md:items-center md:justify-between">
+
+            <div class="flex items-center gap-4">
+                <svg class="h-8 w-8 flex-shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold">ระบบอนุมัติการเบิก</h1>
+                    <p class="text-sm text-blue-200">อนุมัติและติดตามการเบิกจ่าย</p>
+                </div>
+            </div>
+
+            <div class="bg-white bg-opacity-20 backdrop-blur-sm p-4 rounded-2xl">
+                <div class="flex items-center gap-4">
+                    <svg class="w-8 h-8 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17.982 18.725A7.488 7.488 0 0012 15.75a7.488 7.488 0 00-5.982 2.975m11.963 0a9 9 0 10-11.963 0m11.963 0A8.966 8.966 0 0112 21a8.966 8.966 0 01-5.982-2.275M15 9.75a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <div>
+                        <p id="welcomeMessage" class="text-sm">สวัสดี, กำลังโหลด...</p>
+                        <button id="logoutButton" class="text-xs font-bold text-white/80 hover:text-white mt-1">ออกจากระบบ</button>
+                    </div>
+                </div>
+            </div>
+        </header>
+        
+        <main class="flex-grow overflow-y-auto p-4 md:p-6 space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-md grid grid-cols-1 md:grid-cols-3 gap-4 items-end flex-shrink-0">
+                <div>
+                    <label for="departmentSelect" class="block text-sm font-medium text-gray-600 mb-1">เลือกหน่วยงาน</label>
+                    <select id="departmentSelect" class="border rounded-lg p-2 w-full"></select>
+                </div>
+                <div>
+                    <label for="requisitionSelect" class="block text-sm font-medium text-gray-600 mb-1">เลือกใบขอเบิก</label>
+                    <select id="requisitionSelect" class="border rounded-lg p-2 w-full"></select>
+                </div>
+                <button id="scanRequisitionBtn" class="w-full md:w-auto btn-primary p-2.5 rounded-lg flex items-center justify-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.636 6.364l-.707.707M12 20.07V19M6.25 6.25L5.543 5.543" /><path d="M4 16l-1.362 1.362a.5.5 0 00.353.854H4zm16 0l1.362 1.362a.5.5 0 01-.353.854H16z"/><path d="M15 11h-1a2 2 0 00-2 2v2h4v-2a2 2 0 00-2-2z"/></svg>
+                    <span>สแกน QR Code ใบเบิก</span>
+                </button>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl shadow-md">
+                <h2 id="tableHeader" class="text-lg font-semibold text-gray-700 mb-3">กรุณาเลือกใบขอเบิก</h2>
+                <div>
+                    <table class="w-full text-sm hidden md:table">
+                        <thead class="text-xs text-gray-700 uppercase bg-slate-100 sticky top-0">
+                            <tr>
+                                <th class="p-3 text-center">รหัสผลิต</th><th class="p-3 text-center">กลุ่มเส้น</th><th class="p-3 text-center">ขนาดเส้น</th><th class="p-3 text-center">เกรด</th><th class="p-3 text-center">ยอดขอเบิก</th><th class="p-3 text-center">ยอดอนุมัติ</th><th class="p-3 text-center">สแกนยืนยัน</th>
+                            </tr>
+                        </thead>
+                        <tbody id="itemsTableBody" class="divide-y divide-slate-200"></tbody>
+                    </table>
+                    <div id="itemsCardList" class="md:hidden space-y-3"></div>
+                    <div id="tableLoader" class="text-center p-8 hidden"><p>กำลังโหลดข้อมูล...</p></div>
+                </div>
+                <div id="footerSection" class="mt-4 pt-4 border-t hidden">
+                    <div class="mb-4">
+                        <label for="approvalNotes" class="block text-sm font-medium text-gray-600 mb-1">หมายเหตุ</label>
+                        <textarea id="approvalNotes" rows="3" class="w-full border rounded-lg p-2" placeholder="เพิ่มหมายเหตุ (ถ้ามี)"></textarea>
+                    </div>
+                    <div class="flex justify-end">
+                        <button id="saveApprovalBtn" class="btn-primary font-bold py-2 px-8 rounded-lg">
+                            <span>อนุมัติและบันทึกข้อมูล</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+<script>
+    const GAS_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbwYyIwU1VKJ2JSozHwOVyou-TI_CdQKOwLwjsYUrKwwW5DWJt6IgJrcNkXLWVlCRWjh/exec";
+
+    // --- ระบบ API ---
+    async function callApi(action, payload = {}) {
+        const response = await fetch(GAS_WEBAPP_URL, {
+            method: 'POST',
+            body: JSON.stringify({ action, ...payload }),
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+        });
+        const result = await response.json();
+        if (!result.success) throw new Error(result.message || 'เกิดข้อผิดพลาดจากเซิร์ฟเวอร์');
+        return result.data;
+    }
+
+    let approver = null, allRequisitions = [], currentScanner = null, scanMode = 'requisition', currentItemRow = null, currentItemCard = null;
+
+    const loginSection = document.getElementById('loginSection'), appSection = document.getElementById('appSection'), loginForm = document.getElementById('loginForm'), loginButton = document.getElementById('loginButton'), loginButtonText = document.getElementById('loginButtonText'), loginSpinner = document.getElementById('loginSpinner'), welcomeMessage = document.getElementById('welcomeMessage'), departmentSelect = document.getElementById('departmentSelect'), requisitionSelect = document.getElementById('requisitionSelect'), itemsTableBody = document.getElementById('itemsTableBody'), itemsCardList = document.getElementById('itemsCardList'), tableHeader = document.getElementById('tableHeader'), footerSection = document.getElementById('footerSection'), saveApprovalBtn = document.getElementById('saveApprovalBtn'), approvalNotes = document.getElementById('approvalNotes'), scannerModal = document.getElementById('scannerModal'), notificationModal = document.getElementById('notificationModal'), modalTitle = document.getElementById('modalTitle'), modalMessage = document.getElementById('modalMessage'), modalCloseButton = document.getElementById('modalCloseButton'), modalPdfLink = document.getElementById('modalPdfLink');
+
+    // --- Modal ---
+    function showModal(title, message, pdfUrl = null) { modalTitle.textContent = title; modalMessage.textContent = message; if (pdfUrl) { modalPdfLink.href = pdfUrl; modalPdfLink.classList.remove('hidden'); } else { modalPdfLink.classList.add('hidden'); } notificationModal.classList.remove('hidden'); }
+    function closeModal() { notificationModal.classList.add('hidden'); }
+    modalCloseButton.addEventListener('click', closeModal);
+
+    // --- ระบบ Scanner ---
+    function startScanner(mode, targetElement = null) { scanMode = mode; if (mode === 'item') { currentItemCard = targetElement; currentItemRow = targetElement; } scannerModal.classList.remove('hidden'); if (!currentScanner) { currentScanner = new Html5Qrcode("qr-reader"); } currentScanner.start({ facingMode: "environment" }, { fps: 10, qrbox: { width: 250, height: 250 } }, onScanSuccess, (errorMessage) => {}).catch((err) => { showModal('เกิดข้อผิดพลาด', 'ไม่สามารถเปิดกล้องได้: ' + err); closeScanner(); }); }
+    function closeScanner() { if (currentScanner && currentScanner.isScanning) { currentScanner.stop().then(() => { scannerModal.classList.add('hidden'); }).catch(err => console.error(err)); } else { scannerModal.classList.add('hidden'); } }
+
+    function onScanSuccess(decodedText, decodedResult) {
+        closeScanner();
+        if (scanMode === 'requisition') {
+            const selectedReq = allRequisitions.find(r => r.id === decodedText);
+            if (selectedReq) { departmentSelect.value = selectedReq.department; populateRequisitionSelect(selectedReq.department); requisitionSelect.value = decodedText; fetchDetails(decodedText); } else { showModal('ไม่พบข้อมูล', 'ไม่พบใบขอเบิกสำหรับ QR Code นี้'); }
+        } else if (scanMode === 'item') {
+            const targetElement = currentItemCard || currentItemRow;
+            if (targetElement) {
+                const productionCode = targetElement.dataset.code;
+                if (decodedText === productionCode) {
+                    document.querySelectorAll(`[data-code="${productionCode}"]`).forEach(el => {
+                        el.classList.add('approved-row', 'approved-card');
+                        el.dataset.approved = "true";
+                    });
+                } else { showModal('ข้อมูลไม่ตรงกัน', `รหัสสินค้าที่สแกน (${decodedText}) ไม่ตรงกับรายการที่เลือก (${productionCode})`); }
+            }
+        }
+    }
+
+    // --- Login / Logout ---
+    loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        loginButton.disabled = true; loginSpinner.classList.remove('hidden'); loginButtonText.textContent = 'กำลังตรวจสอบ...';
+        try {
+            const user = await callApi('checkApproverLogin', { employeeId: document.getElementById('employeeId').value });
+            if (user && user.name) { approver = user; sessionStorage.setItem('approverUser', JSON.stringify(user)); showApp(); }
+            else { showModal('เข้าระบบไม่สำเร็จ', 'รหัสพนักงานไม่ถูกต้อง'); }
+        } catch (err) {
+            showModal('เกิดข้อผิดพลาด', err.message);
+        } finally {
+            loginButton.disabled = false; loginSpinner.classList.add('hidden'); loginButtonText.textContent = 'เข้าสู่ระบบ';
+        }
+    });
+    function showApp() { loginSection.classList.add('hidden'); appSection.classList.remove('hidden'); welcomeMessage.textContent = `สวัสดี, ${approver.name}`; loadInitialData(); }
+    document.getElementById('logoutButton').addEventListener('click', () => { sessionStorage.removeItem('approverUser'); approver = null; appSection.classList.add('hidden'); loginSection.classList.remove('hidden'); });
+
+    // --- โหลดข้อมูลใบขอเบิก ---
+    async function loadInitialData() {
+        try {
+            const requisitions = await callApi('getRequisitions');
+            allRequisitions = requisitions || [];
+            const departments = [...new Set(allRequisitions.map(r => r.department))];
+            departmentSelect.innerHTML = '<option value="">-- เลือกหน่วยงาน --</option>' + departments.map(d => `<option value="${d}">${d}</option>`).join('');
+        } catch (err) {
+            showModal('เกิดข้อผิดพลาด', `ไม่สามารถโหลดรายการใบขอเบิกได้: ${err.message}`);
+        }
+    }
+    departmentSelect.addEventListener('change', (e) => { populateRequisitionSelect(e.target.value); });
+    function populateRequisitionSelect(department) { const filtered = allRequisitions.filter(r => r.department === department); requisitionSelect.innerHTML = '<option value="">-- เลือกใบขอเบิก --</option>' + filtered.map(r => `<option value="${r.id}">${r.id}</option>`).join(''); itemsTableBody.innerHTML = ''; itemsCardList.innerHTML = ''; tableHeader.textContent = 'กรุณาเลือกใบขอเบิก'; footerSection.classList.add('hidden'); }
+    requisitionSelect.addEventListener('change', (e) => { if (e.target.value) { fetchDetails(e.target.value); } });
+    document.getElementById('scanRequisitionBtn').addEventListener('click', () => startScanner('requisition'));
+
+    async function fetchDetails(id) {
+        itemsTableBody.innerHTML = ''; itemsCardList.innerHTML = ''; document.getElementById('tableLoader').classList.remove('hidden'); tableHeader.textContent = `รายการขอเบิก: ${id}`; footerSection.classList.add('hidden');
+        try {
+            const items = await callApi('getRequisitionDetails', { requisitionId: id });
+            document.getElementById('tableLoader').classList.add('hidden');
+            if (items && items.length > 0) {
+                items.forEach(item => {
+                    const row = document.createElement('tr');
+                    row.dataset.code = item.productionCode; row.dataset.approved = "false";
+                    row.innerHTML = `<td class="p-3 text-center">${item.productionCode}</td><td class="p-3 text-center">${item.yarnGroup}</td><td class="p-3 text-center">${item.yarnSize}</td><td class="p-3 text-center">${item.grade}</td><td class="p-3 text-center">${item.requestedAmount}</td><td class="p-3 text-center"><input type="number" class="w-24 border rounded p-1 text-center approved-amount" value="${item.requestedAmount}"></td><td class="p-3 text-center"><button class="scan-item-btn bg-blue-100 text-blue-700 px-3 py-1 rounded text-xs">สแกน</button></td>`;
+                    itemsTableBody.appendChild(row);
+
+                    const card = document.createElement('div');
+                    card.dataset.code = item.productionCode; card.dataset.approved = "false";
+                    card.className = "bg-white p-4 rounded-lg border shadow-sm transition-all duration-300";
+                    card.innerHTML = `<div class="font-bold text-gray-800">${item.productionCode}</div><div class="text-sm text-gray-500">${item.yarnGroup} / ${item.yarnSize} / ${item.grade}</div><div class="mt-2 pt-2 border-t flex justify-between items-center"><div><div class="text-xs text-gray-500">ยอดขอเบิก: ${item.requestedAmount}</div><div class="flex items-center gap-2 mt-1"><label class="text-sm font-medium">ยอดอนุมัติ:</label><input type="number" class="w-20 border rounded p-1 text-center approved-amount" value="${item.requestedAmount}"></div></div><button class="scan-item-btn bg-blue-100 text-blue-700 px-4 py-2 rounded-lg font-semibold">สแกน</button></div>`;
+                    itemsCardList.appendChild(card);
+                });
+                footerSection.classList.remove('hidden');
+            } else { itemsTableBody.innerHTML = '<tr><td colspan="7" class="text-center p-4">ไม่พบรายการในใบเบิกนี้</td></tr>'; itemsCardList.innerHTML = '<p class="text-center p-4">ไม่พบรายการในใบเบิกนี้</p>'; }
+        } catch (err) {
+            document.getElementById('tableLoader').classList.add('hidden');
+            showModal('เกิดข้อผิดพลาด', `ไม่สามารถโหลดรายละเอียดได้: ${err.message}`);
+        }
+    }
+
+    document.body.addEventListener('click', (e) => { if (e.target.classList.contains('scan-item-btn')) { const parentElement = e.target.closest('tr[data-code], div[data-code]'); if (parentElement) { startScanner('item', parentElement); } } });
+
+    // ซิงค์ยอดอนุมัติระหว่างตาราง (Desktop) และการ์ด (Mobile) ให้ตรงกันเสมอ
+    document.body.addEventListener('input', (e) => {
+        if (!e.target.classList.contains('approved-amount')) return;
+        const parent = e.target.closest('[data-code]');
+        if (!parent) return;
+        document.querySelectorAll(`[data-code="${parent.dataset.code}"] .approved-amount`).forEach(input => { if (input !== e.target) input.value = e.target.value; });
+    });
+
+    // --- บันทึกการอนุมัติ ---
+    saveApprovalBtn.addEventListener('click', async () => {
+        const approvedElements = document.querySelectorAll('#itemsTableBody tr[data-approved="true"]');
+        if (approvedElements.length === 0) { showModal('ไม่มีรายการอนุมัติ', 'กรุณาสแกนยืนยันอย่างน้อย 1 รายการเพื่อบันทึก'); return; }
+
+        const approvedItems = Array.from(approvedElements).map(element => {
+            const amountInput = element.querySelector('.approved-amount');
+            const originalItem = getRequisitionDetailsFromCurrentView(element.dataset.code);
+            return { ...originalItem, productionCode: element.dataset.code, approvedAmount: amountInput.value || 0 };
+        });
+
+        const dataToSave = { requisitionId: requisitionSelect.value, approverName: approver.name, approvedItems: approvedItems, notes: approvalNotes.value };
+
+        saveApprovalBtn.disabled = true; saveApprovalBtn.textContent = 'กำลังบันทึก...';
+        try {
+            const response = await callApi('saveApproval', { data: dataToSave });
+            if (response && response.success) {
+                showModal('สำเร็จ', response.message, response.pdfUrl);
+                departmentSelect.value = ''; populateRequisitionSelect(''); approvalNotes.value = '';
+                loadInitialData();
+            } else { showModal('เกิดข้อผิดพลาด', response ? response.message : 'ไม่ทราบสาเหตุ'); }
+        } catch (err) {
+            showModal('เกิดข้อผิดพลาดรุนแรง', err.message);
+        } finally {
+            saveApprovalBtn.disabled = false; saveApprovalBtn.textContent = 'อนุมัติและบันทึกข้อมูล';
+        }
+    });
+
+    function getRequisitionDetailsFromCurrentView(productionCode) {
+        const row = itemsTableBody.querySelector(`tr[data-code="${productionCode}"]`); if (row) { return { yarnGroup: row.cells[1].textContent, yarnSize: row.cells[2].textContent, grade: row.cells[3].textContent }; }
+        const card = itemsCardList.querySelector(`div[data-code="${productionCode}"]`); if (card) { const details = card.querySelector('.text-sm.text-gray-500').textContent.split(' / '); return { yarnGroup: details[0], yarnSize: details[1], grade: details[2] }; }
+        return {};
+    }
+
+    window.addEventListener('DOMContentLoaded', () => { const savedUser = sessionStorage.getItem('approverUser'); if (savedUser) { approver = JSON.parse(savedUser); showApp(); } });
+</script>
+</body>
+</html>
